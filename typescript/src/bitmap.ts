@@ -3,8 +3,8 @@
  *
  * The rules are those of `packing.py` and `plate.py` of platenest by Valeriy V. Pushkar: copies go one at a time to the
  * free position with the least gravity, over all rotations; a run is an order and a gravity, and the best run counts.
- * Changed: where a part cannot be is a bitmap of its own that grows with every copy laid, in place of correlating the
- * whole bed for each copy; and the distance between two pixels is exact, so no extra pixel is needed.
+ * Changed: nothing is correlated, the bitmap of where a part cannot be is drawn from the runs of its pixels; and the
+ * distance between two pixels is exact, so no extra pixel is needed.
  */
 import { regionOf } from './bed.ts';
 import { areaOf, boundsOf, place } from './outline.ts';

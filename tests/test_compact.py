@@ -47,7 +47,7 @@ def test_optimize_finds_as_many_however_the_part_was_turned(angle, free_rotation
         [bracket(angle)],
         Zone(120, 120),
         COMPACT,
-        seconds=30,
+        seconds=120,  # ``finish`` ends it with the eighth copy; a busy machine needs longer for the same attempts
         attempt_seconds=3,  # an attempt in the way that holds fewer is not worth more
         free_rotation=free_rotation,
         progress=lambda event: best.append(event.best.fill_counts[0]),

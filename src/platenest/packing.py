@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from platenest.plate import GRAVITIES, Gravity, Plate
+from platenest.plate import GRAVITIES, Gravity, Plate, Shared
 from platenest.raster import Shape, compact_turn, footprints, has_area
 from platenest.types import Options, PackResult, Part, Placement, Rejected, Zone, validate
 from platenest.zone import allowed_mask, grid_size
@@ -117,8 +117,13 @@ def _run(
     plates: list[Plate] = []
     items: list[_Item] = []
     full: dict[int, int] = {}  # part -> first plate still worth trying (plates only ever get fuller)
+    last = None
     for placed, (part, _copy) in enumerate(copies):
         step(placed, len(plates) - 1)
+        if part != last:  # copies of a part come together: the positions of the one before are not asked again
+            for plate in plates:
+                plate.release()
+            last = part
         index = full.get(part, 0)
         while True:
             if index == len(plates):
@@ -126,11 +131,14 @@ def _run(
             found = _place(plates[index], shapes[part], gravity)
             if found is not None:
                 break
+            plates[index].release()
             index += 1
             full[part] = index
         shape, col, row = found
         plates[index].put(shape, col, row)
         items.append(_Item(part, index, shape, col, row))
+    for plate in plates:
+        plate.release()
     return plates, items
 
 
@@ -167,6 +175,7 @@ def _fill(
             plate.put(*found)
             placed.append(found)
             report(attempt, len(placed))
+        plate.release()
         if best is None or len(placed) > len(best[1]):
             best = (plate, placed, limited)
     plate, placed, limited = best
@@ -224,10 +233,10 @@ def pack(
     """
     validate(parts, zone, options)
     allowed = allowed_mask(zone, options)
-    cache: dict[int, np.ndarray] = {}
+    shared = Shared()
 
     def new_plate() -> Plate:
-        return Plate(allowed, cache)
+        return Plate(allowed, shared)
 
     poses = _poses(parts, options, grid_size(zone, options.resolution), new_plate())
     rejected = _reject(parts, poses[0], zone, new_plate())

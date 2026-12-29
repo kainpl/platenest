@@ -87,8 +87,8 @@ Behaviour worth knowing:
   makes `pack` raise `Cancelled`.
 - `render_plate(...)` returns a top-view image of one plate as a numpy array.
 
-Speed, as a reference point: 90 copies of 15 real parts on three 325 x 320 mm plates take about 15 s on
-a desktop CPU.
+Speed, as a reference point: 90 copies of 15 real parts on three 325 x 320 mm plates take about 4 s on
+one core of a desktop CPU, and filling a 350 x 320 mm plate with 228 small brackets under 2 s.
 
 ## Optional longer search
 

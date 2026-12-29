@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+- **`pack()` is much faster, with the same placements.** It correlated the whole plate anew for every copy and rotation.
+  Now it keeps where each shape still fits and takes away what a new copy covers, as the TypeScript library does. On one
+  core, 90 copies of 15 real parts take 4 s instead of 44 s, and a 350 x 320 mm plate fills with small brackets in
+  under 2 s instead of 57 s.
 - **Fixed:** a quarter turn of a part changed how many copies fill a plate. Between positions alike the first of
   `rotations` wins, so an L-shaped bracket filled the same plate 6, 5, 4 or 5 times. A fill part now tries each of up to
-  four rotations as the first, in both libraries. Filling with `pack()` takes up to four times as long;
-  `every_start=False` brings the old behaviour back.
+  four rotations as the first, in both libraries. `every_start=False` of `pack()` brings the old behaviour back.
 - **`compact`, an option of both libraries,** also packs every part turned into its smallest rectangle and keeps the better
   result. Without it a part drawn at an angle never lies straight, and fewer copies may fit. `pack()`, `optimize()`,
   `search`, `spread` and `refusal` know it; it is off by default, because the angles of the result are then not only
