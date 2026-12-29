@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 - **`pack()` is much faster, with the same placements.** It correlated the whole plate anew for every copy and rotation.
   Now it keeps where each shape still fits and takes away what a new copy covers, as the TypeScript library does. On one
   core, 90 copies of 15 real parts take 4 s instead of 44 s, and a 350 x 320 mm plate fills with small brackets in
