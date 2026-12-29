@@ -73,6 +73,10 @@ Behaviour worth knowing:
 - **`fill=True`** gives the part a plate of its own with as many copies as fit (capped by
   `Options.fill_limit`; `PackResult.fill_limited` tells you when the cap was what stopped it). Fill plates
   come after the counted ones and are never mixed with other parts.
+- **`compact=True`** makes the result depend less on the angle a part was drawn at. The angles of `rotations`
+  start from the part as it lies, so quarter turns never make a part that was drawn slanted lie straight. With
+  this option every part is packed both as it lies and turned into its smallest rectangle, and the better
+  result is kept. `Placement.angle` then holds angles that are not in `rotations`. It takes about twice as long.
 - **Rejections** do not stop the run: a part with no top-down area (`empty_mesh`), taller than
   `Zone.max_height` (`too_tall`) or too big for an empty plate in every rotation (`too_large`) is reported
   in `PackResult.rejected` and the rest is packed.
@@ -115,7 +119,8 @@ best = optimize(
 
 The search starts with a checked bitmap layout, tries different rotation
 preferences, then keeps improvements from Sparrow. `free_rotation=True`
-permits any rotation around Z; otherwise `Options.rotations` remains binding.
+permits any rotation around Z; otherwise `Options.rotations` remains binding, from
+both starting angles when `Options.compact` is set.
 Models are never mirrored, resized or tilted. Work-zone exclusions and actual
 projected mesh contours are rechecked independently before accepting a layout.
 Frame holes remain available to the bitmap packer; the module

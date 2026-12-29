@@ -1,7 +1,7 @@
 export { faults } from './check.ts';
 export { DEFAULTS, type Layout, type Refusal, refusal, type SearchOptions, search, spread } from './fill.ts';
 export type { Clock } from './module.ts';
-export { areaOf, type Bounds, boundsOf, heightOf, outlineOf, place } from './outline.ts';
+export { areaOf, type Bounds, boundsOf, compactTurn, heightOf, outlineOf, place } from './outline.ts';
 export {
   bedOf,
   brimOf,

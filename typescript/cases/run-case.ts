@@ -8,16 +8,16 @@ import {
 interface Case {
   parts: { vertices: number[][]; triangles: number[][]; quantity: number; fill: boolean }[];
   zone: { width: number; depth: number; allowed: Point[][]; excluded: Point[][]; max_height: number | null };
-  options: { spacing: number; rotations: number[]; centre: boolean; fill_limit: number };
+  options: { spacing: number; rotations: number[]; centre: boolean; fill_limit: number; compact: boolean };
 }
 
 const module = new WebAssembly.Module(readFileSync(new URL('../../rust/sparrow.wasm', import.meta.url)));
 
 function answer({ parts, zone, options }: Case) {
   const bed: Bed = { width: zone.width, depth: zone.depth, height: zone.max_height ?? undefined, allowed: zone.allowed, excluded: zone.excluded };
-  const { spacing, rotations, centre } = options;
+  const { spacing, rotations, centre, compact } = options;
   const best = (items: Item[], from: number, to: number) => {
-    const limits = { spacing, rotations, centre, sets: { from, to }, idleSeconds: 2, seconds: 20 };
+    const limits = { spacing, rotations, centre, compact, sets: { from, to }, idleSeconds: 2, seconds: 20 };
     let last: Layout | null = null;
     for (const layout of search(module, items, bed, { ...DEFAULTS, ...limits }, () => performance.now())) last = layout ?? last;
     return last;
@@ -36,7 +36,7 @@ function answer({ parts, zone, options }: Case) {
   if (counted.length > 0) {
     const items = counted.map(({ index, quantity }) => ({ outline: outlines[index]!, count: quantity }));
     const layout = best(items, 1, 1);
-    const beds = layout ? [layout.placements] : spread(items, bed, { ...DEFAULTS, spacing, rotations, centre })!;
+    const beds = layout ? [layout.placements] : spread(items, bed, { ...DEFAULTS, spacing, rotations, centre, compact })!;
     for (const placements of beds) plates.push({ of: counted.map(({ index }) => index), placements });
   }
   const limited: number[] = [];

@@ -261,17 +261,18 @@ export class Packer {
 
   /**
    * Lays `order`, a list of items, on as many beds as it takes, at most `beds`. Ends at the first copy without a place;
-   * the copies laid until then are returned.
+   * the copies laid until then are returned. Of positions alike the turn numbered `first` wins, then those after it.
    */
-  run(order: Iterable<number>, gravity: Gravity, beds: number): Placement[][] {
+  run(order: Iterable<number>, gravity: Gravity, beds: number, first = 0): Placement[][] {
+    const turned = this.#shapes.map((shapes) => [...shapes.slice(first), ...shapes.slice(0, first)]);
     const plates: { taken: Map<Shape, Bits>; copies: Copy[] }[] = [];
-    const first = new Map<number, number>(); // beds only ever get fuller
+    const open = new Map<number, number>(); // beds only ever get fuller
     place: for (const item of order) {
-      for (let index = first.get(item) ?? 0; index < beds; index++) {
+      for (let index = open.get(item) ?? 0; index < beds; index++) {
         if (index === plates.length) plates.push({ taken: new Map(), copies: [] });
         const plate = plates[index]!;
         let best: (Copy & { score: number }) | null = null;
-        for (const shape of this.#shapes[item]!) {
+        for (const shape of turned[item]!) {
           let taken = plate.taken.get(shape);
           if (!taken) {
             taken = shape.taken.copy();
@@ -284,7 +285,7 @@ export class Packer {
           if (!best || score < best.score) best = { shape, ...found, score };
         }
         if (best) {
-          first.set(item, index);
+          open.set(item, index);
           plate.copies.push(best);
           for (const [shape, taken] of plate.taken) this.#block(taken, shape, best);
           continue place;
@@ -310,6 +311,15 @@ export class Packer {
     if (gravity === 'y') return row * width + col;
     if (gravity === 'x') return col * height + row;
     return (row + col) * (width + height) + row;
+  }
+
+  /**
+   * The turns to begin with: a quarter turn of the part must not change how many are laid. More than four turns stay in
+   * their order, as the work would grow with their square.
+   */
+  get starts(): number[] {
+    const count = Math.max(...this.#shapes.map((shapes) => shapes.length));
+    return count > 4 ? [0] : Array.from({ length: count }, (_, first) => first);
   }
 
   /** Every run: large parts first, by area and by length, towards the front, the left and the corner. */
@@ -354,8 +364,10 @@ export function* bitmap(
     let best: Placement[] = [];
     for (const { order, gravity } of packer.runs()) {
       // one kind of part is laid until the bed is full, so a single round finds the most
-      const [placements = []] = packer.run(repeat(items, order, alone ? sets.to : next), gravity, 1);
-      if (placements.length > best.length) best = placements;
+      for (const first of alone ? packer.starts : [0]) {
+        const [placements = []] = packer.run(repeat(items, order, alone ? sets.to : next), gravity, 1, first);
+        if (placements.length > best.length) best = placements;
+      }
       if (!alone && best.length === repeat(items, order, next).length) break;
     }
     const found = alone ? best.length : best.length === repeat(items, [...items.keys()], next).length ? next : 0;
@@ -366,12 +378,15 @@ export function* bitmap(
   }
 }
 
-/** One set on as few beds as the runs find; null when a part has no place on an empty bed. */
+/**
+ * One set on as few beds as the runs find; null when a part has no place on an empty bed. `size` is the number of beds
+ * and the used share of the last one, to compare two answers.
+ */
 export function overBeds(
   items: readonly Item[],
   bed: Bed,
   { spacing, rotations }: { spacing: number; rotations: readonly number[] },
-): Placement[][] | null {
+): { size: number; beds: Placement[][] } | null {
   const packer = new Packer(items, bed, spacing, rotations);
   if (!packer.possible) return null;
   let best: Placement[][] | null = null;
@@ -384,5 +399,5 @@ export function overBeds(
     const size = beds.length + ((x1 - x0) * (y1 - y0)) / (bed.width * bed.depth + 1); // then the emptier last bed
     if (size < least) [best, least] = [beds, size];
   }
-  return best;
+  return best && { size: least, beds: best };
 }

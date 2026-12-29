@@ -141,6 +141,49 @@ export function place(outline: Outline, { x, y, angle }: Placement): Outline {
   return outline.map(({ outer, holes }) => ({ outer: outer.map(move), holes: holes.map((hole) => hole.map(move)) }));
 }
 
+/** The corners of the convex hull, counter-clockwise. */
+function hullOf(outline: Outline): Point[] {
+  const points = outline.flatMap(({ outer }) => outer).sort(([ax, ay], [bx, by]) => ax - bx || ay - by);
+  const half = (sorted: Point[]) => {
+    const chain: Point[] = [];
+    for (const point of sorted) {
+      while (chain.length > 1) {
+        const [[ax, ay], [bx, by]] = [chain.at(-2)!, chain.at(-1)!];
+        if ((bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax) > 0) break;
+        chain.pop();
+      }
+      chain.push(point);
+    }
+    return chain.slice(0, -1);
+  };
+  return [...half(points), ...half(points.reverse())];
+}
+
+/** A rectangle this close to the smallest one is not worth a turn. */
+const ALIKE = 0.99;
+
+/**
+ * Degrees, from -45 to 45, that give a part the smallest rectangle around it; 0 when it has about the smallest one as it
+ * lies. One side of the smallest rectangle runs along the convex hull.
+ */
+export function compactTurn(outline: Outline): number {
+  const hull = hullOf(outline);
+  const rectangle = (dx: number, dy: number) => {
+    const [x0, y0, x1, y1] = boundsOf([{ outer: hull.map(([x, y]) => [x * dx + y * dy, y * dx - x * dy]), holes: [] }]);
+    return (x1 - x0) * (y1 - y0);
+  };
+  let [least, best] = [ALIKE * rectangle(1, 0), 0];
+  hull.forEach(([x, y], i) => {
+    const [nextX, nextY] = hull[(i + 1) % hull.length]!;
+    const length = Math.hypot(nextX - x, nextY - y);
+    const area = rectangle((nextX - x) / length, (nextY - y) / length);
+    if (area >= least) return;
+    const along = (Math.atan2(nextY - y, nextX - x) * 180) / Math.PI;
+    [least, best] = [area, Math.round(along / 90) * 90 - along];
+  });
+  return best;
+}
+
 export type Bounds = [x0: number, y0: number, x1: number, y1: number];
 
 export function boundsOf(outline: Outline): Bounds {

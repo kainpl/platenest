@@ -36,6 +36,17 @@
     "expect": { "placed": [50], "plates": 1, "fill_limited": [0] }
   },
   {
+    "name": "a quarter turn of a part does not change how many fit",
+    "parts": [
+      { "shape": { "bracket": [60, 45, 15, 5] }, "fill": true },
+      { "shape": { "bracket": [60, 45, 15, 5] }, "turn": 90, "fill": true },
+      { "shape": { "bracket": [60, 45, 15, 5] }, "turn": 180, "fill": true },
+      { "shape": { "bracket": [60, 45, 15, 5] }, "turn": 270, "fill": true }
+    ],
+    "zone": { "width": 120, "depth": 120 },
+    "expect": { "placed": [6, 6, 6, 6], "plates": 4 }
+  },
+  {
     "name": "a fill part that is too large has no plate",
     "parts": [{ "shape": { "box": [500, 5, 5] }, "fill": true }],
     "zone": { "width": 100, "depth": 100 },

@@ -2,7 +2,7 @@ import { bitmap, overBeds } from './bitmap.ts';
 import { regionOf } from './bed.ts';
 import { faults } from './check.ts';
 import { attempt, type Clock } from './module.ts';
-import { areaOf, boundsOf, place } from './outline.ts';
+import { areaOf, boundsOf, compactTurn, place } from './outline.ts';
 import { rows } from './rows.ts';
 import type { Bed, Item, Outline, Placement } from './types.ts';
 
@@ -11,6 +11,8 @@ export interface SearchOptions {
   spacing: number;
   /** Allowed angles in degrees. */
   rotations: readonly number[];
+  /** Tries every part from the turn that gives it the smallest rectangle too, and `rotations` from there. */
+  compact?: boolean;
   /** Moves the finished group to the middle of the bed. */
   centre: boolean;
   /** How many sets to look for. The same number twice asks for exactly that many. */
@@ -24,6 +26,7 @@ export interface SearchOptions {
 export const DEFAULTS: SearchOptions = {
   spacing: 2,
   rotations: [0, 90, 180, 270],
+  compact: false,
   centre: true,
   sets: { from: 1, to: 1000 },
   idleSeconds: 30,
@@ -49,15 +52,53 @@ export function refusal(
   outline: Outline,
   height: number,
   bed: Bed,
-  { spacing, rotations }: Pick<SearchOptions, 'spacing' | 'rotations'>,
+  options: Pick<SearchOptions, 'spacing' | 'rotations' | 'compact'>,
 ): Refusal | null {
+  const { spacing, rotations, compact } = options;
   checkBed(bed, spacing, rotations);
   if (outline.length === 0) return 'empty_mesh';
   if (bed.height !== undefined && height > bed.height + 1e-6) return 'too_tall';
+  if (compact) {
+    const turns = new Set([0, compactTurn(outline)]);
+    const reasons = [...turns].map((angle) => refusal(turned(outline, angle), height, bed, { spacing, rotations }));
+    return reasons.includes(null) ? null : reasons[0]!;
+  }
   const item = { outline, count: 1 };
   if (isPlain(bed) && rows([item], bed, spacing, rotations)) return null; // exact, where the bitmap has pixels
   return bitmap([item], bed, { spacing, rotations, sets: { from: 1, to: 1 } }).next().value ? null : 'too_large';
 }
+
+const turned = (outline: Outline, angle: number) => place(outline, { item: 0, x: 0, y: 0, angle });
+
+/** The parts, each turned by so many degrees before `rotations` turn it further. */
+interface Pose {
+  items: Item[];
+  turns: number[];
+}
+
+/**
+ * The parts as they lie; with `compact` the parts in their smallest rectangles before that. The two are searched one
+ * after the other, because with the angles of both at once a search finds fewer. A part that fits the bed one way only
+ * is that way in both.
+ */
+function posesOf(items: readonly Item[], bed: Bed, { spacing, rotations, compact }: SearchOptions): Pose[] {
+  const own: Pose = { items: [...items], turns: items.map(() => 0) };
+  if (!compact) return [own];
+  const small: Pose = { items: [...items], turns: [...own.turns] };
+  items.forEach((item, i) => {
+    const angle = compactTurn(item.outline);
+    if (angle === 0) return;
+    const fits = ({ outline }: Item) => refusal(outline, 0, bed, { spacing, rotations }) === null;
+    const other = { ...item, outline: turned(item.outline, angle) };
+    if (!fits(other)) return;
+    for (const pose of fits(item) ? [small] : [small, own]) [pose.items[i], pose.turns[i]] = [other, angle];
+  });
+  return small.turns.some((angle, i) => angle !== own.turns[i]) ? [small, own] : [own];
+}
+
+/** Placements of the turned parts as placements of the parts as they were given. */
+const given = ({ turns }: Pose, placements: Placement[]) =>
+  placements.map((p) => (turns[p.item] === 0 ? p : { ...p, angle: (p.angle + turns[p.item]! + 360) % 360 }));
 
 /**
  * Looks for a layout with as many sets as fit. Yields every better layout, and `null` after an attempt without one, so
@@ -65,6 +106,9 @@ export function refusal(
  *
  * Straight rows come first, because they are easier to clear. The bitmap continues with one set more, and Sparrow after
  * it. Rows and Sparrow need a bed that is a plain rectangle, and Sparrow the module and parts in one piece.
+ *
+ * With `compact` all of it runs a second time for the parts as they lie, from one set more than was found. Each of the
+ * two ends after `idleSeconds`, both together after `seconds`.
  */
 export function* search(
   module: WebAssembly.Module | null,
@@ -73,10 +117,28 @@ export function* search(
   options: SearchOptions,
   clock: Clock,
 ): Generator<Layout | null, void> {
-  const { spacing, rotations, sets, idleSeconds, seconds } = options;
   check(items, bed, options);
   const start = clock();
-  let better = start;
+  let { from, to } = options.sets;
+  for (const pose of posesOf(items, bed, options)) {
+    if (from > to || clock() - start > options.seconds * 1000) return;
+    for (const layout of searched(module, pose.items, bed, { ...options, sets: { from, to } }, clock, start)) {
+      if (layout) from = layout.sets + 1;
+      yield layout && { ...layout, placements: given(pose, layout.placements) };
+    }
+  }
+}
+
+function* searched(
+  module: WebAssembly.Module | null,
+  items: readonly Item[],
+  bed: Bed,
+  options: SearchOptions,
+  clock: Clock,
+  start: number,
+): Generator<Layout | null, void> {
+  const { spacing, rotations, sets, idleSeconds, seconds } = options;
+  let better = clock();
   const times = (count: number) => items.map((item) => ({ ...item, count: item.count * count }));
   const accept = (count: number, way: Layout['way'], placements: Placement[]): Layout | null => {
     const moved = options.centre ? centred(items, bed, placements, spacing) : placements;
@@ -133,8 +195,16 @@ export function* search(
 /** One set on as few beds as it takes, as the placements of each bed. Null when a part does not fit an empty one. */
 export function spread(items: readonly Item[], bed: Bed, options: SearchOptions): Placement[][] | null {
   check(items, bed, options);
-  const beds = overBeds(items, bed, options);
-  return beds && options.centre ? beds.map((placements) => centred(items, bed, placements, options.spacing)) : beds;
+  let best: { size: number; beds: Placement[][] } | null = null;
+  for (const pose of posesOf(items, bed, options)) {
+    const found = overBeds(pose.items, bed, options);
+    if (!found || (best && best.size <= found.size)) continue;
+    const beds = found.beds.map((placements) =>
+      given(pose, options.centre ? centred(pose.items, bed, placements, options.spacing) : placements),
+    );
+    best = { size: found.size, beds };
+  }
+  return best && best.beds;
 }
 
 const isPlain = ({ allowed = [], excluded = [] }: Bed) => allowed.length + excluded.length === 0;

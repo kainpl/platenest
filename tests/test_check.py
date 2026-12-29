@@ -110,8 +110,25 @@ def test_a_request_has_every_field():
     assert r["zone"] == {"width": 5, "depth": 6, "allowed": [], "excluded": [], "max_height": None}
     assert r["options"] == {
         "spacing": 2.0, "rotations": [0, 90, 180, 270], "centre": True, "resolution": 0.5, "fill_limit": 1000,
+        "compact": False,
     }  # fmt: skip
     json.dumps(r)
+
+
+def test_a_turned_part_is_the_same_shape():
+    part = {"shape": {"box": [20, 10, 5]}, "turn": 90}
+    ((x, y, z), *_) = request(CASE | {"parts": [part]})["parts"][0]["vertices"][1:]
+    assert (x, y, z) == pytest.approx((0, 20, 0))
+
+
+def test_an_angle_may_start_from_the_smallest_rectangle_when_asked():
+    case = CASE | {"parts": [{"shape": {"box": [20, 10, 5]}, "turn": -30}], "expect": {"placed": [1]}}
+    answer = GOOD | {"placements": [{"part": 0, "plate": 0, "x": 5, "y": 5, "angle": 30}]}
+    assert "angle 30 is not one of" in problems(case, answer)[0]
+    compact = case | {"options": case["options"] | {"compact": True}}
+    assert problems(compact, answer) == []
+    answer["placements"][0]["angle"] = 31
+    assert "angle 31 is not one of" in problems(compact, answer)[0]
 
 
 def test_cases_have_unique_ids():

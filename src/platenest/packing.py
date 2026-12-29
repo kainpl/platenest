@@ -8,12 +8,12 @@ smallest gravity score. Several runs are tried and the best one is kept.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from platenest.plate import GRAVITIES, Gravity, Plate
-from platenest.raster import Shape, footprints, has_area
+from platenest.raster import Shape, compact_turn, footprints, has_area
 from platenest.types import Options, PackResult, Part, Placement, Rejected, Zone, validate
 from platenest.zone import allowed_mask, grid_size
 
@@ -55,6 +55,35 @@ def _reject(parts: Sequence[Part], shapes: list[tuple[Shape, ...]], zone: Zone, 
         elif all(empty.best(shape, "y") is None for shape in shapes[index]):  # also: no rotation small enough
             rejected[index] = "too_large"
     return rejected
+
+
+def _poses(
+    parts: Sequence[Part], options: Options, limit: tuple[int, int], empty: Plate
+) -> list[list[tuple[Shape, ...]]]:
+    """The shapes of every part as it lies, and with ``compact`` also turned into its smallest rectangle.
+
+    The two are packed apart: with the angles of both at once the greedy placement finds fewer. A part that fits the
+    plate one way only is that way in both.
+    """
+    own = [footprints(part, options, limit) for part in parts]
+    if not options.compact:
+        return [own]
+
+    def fits(shapes: tuple[Shape, ...]) -> bool:
+        return any(empty.best(shape, "y") is not None for shape in shapes)
+
+    compact = list(own)
+    for index, part in enumerate(parts):
+        turn = compact_turn(part)
+        if turn == 0:
+            continue
+        rotations = tuple((angle + turn) % 360 for angle in options.rotations)
+        shapes = footprints(part, replace(options, rotations=rotations), limit)
+        if fits(shapes):
+            compact[index] = shapes
+            if not fits(own[index]):
+                own[index] = shapes
+    return [own] if all(a is b for a, b in zip(own, compact, strict=True)) else [own, compact]
 
 
 def _place(plate: Plate, shapes: tuple[Shape, ...], gravity: Gravity) -> tuple[Shape, int, int] | None:
@@ -105,17 +134,27 @@ def _run(
     return plates, items
 
 
+def _starts(shapes: tuple[Shape, ...], every: bool) -> list[tuple[Shape, ...]]:
+    """The rotations with each of them first, which wins a tie: a quarter turn of the part must not change the count.
+
+    More than four rotations stay in their order, as the work would grow with their square.
+    """
+    if not every or len(shapes) > 4:
+        return [shapes]
+    return [shapes[start:] + shapes[:start] for start in range(len(shapes))]
+
+
 def _fill(
-    shapes: tuple[Shape, ...],
+    attempts: list[tuple[tuple[Shape, ...], Gravity]],
     part: int,
     limit: int,
     new_plate: Callable[[], Plate],
     check_cancel: Callable[[], None],
     report: Callable[[int, int], None],
 ) -> tuple[Plate, list[_Item], bool]:
-    """One plate holding as many copies as fit; the gravity that fits the most wins (earliest on a tie)."""
+    """One plate holding as many copies as fit; the attempt that fits the most wins (earliest on a tie)."""
     best: tuple[Plate, list[tuple[Shape, int, int]], bool] | None = None
-    for attempt, gravity in enumerate(GRAVITIES, start=1):
+    for attempt, (shapes, gravity) in enumerate(attempts, start=1):
         plate, placed, limited = new_plate(), [], False
         while True:
             check_cancel()
@@ -174,9 +213,12 @@ def pack(
     *,
     progress: Callable[[Progress], None] | None = None,
     cancel: Callable[[], bool] | None = None,
+    every_start: bool = True,
 ) -> PackResult:
     """Pack ``parts`` into ``zone``. See :mod:`platenest.types` for the placement contract.
 
+    Between positions alike the earlier rotation wins. A fill part tries each of up to four rotations as the first, or
+    only the first one given with ``every_start=False``, which takes a quarter of the time.
     Parts that cannot be placed at all come back in ``rejected``; the rest are still packed.
     Raises ``ValueError`` for malformed input and :class:`Cancelled` when ``cancel()`` returns True.
     """
@@ -187,8 +229,8 @@ def pack(
     def new_plate() -> Plate:
         return Plate(allowed, cache)
 
-    shapes = [footprints(part, options, grid_size(zone, options.resolution)) for part in parts]
-    rejected = _reject(parts, shapes, zone, new_plate())
+    poses = _poses(parts, options, grid_size(zone, options.resolution), new_plate())
+    rejected = _reject(parts, poses[0], zone, new_plate())
 
     copies = [
         (index, copy)
@@ -197,9 +239,9 @@ def pack(
         for copy in range(int(part.quantity))
     ]
 
-    runs = [(order, gravity) for order in _ORDERS for gravity in GRAVITIES]
+    runs = [(shapes, order, gravity) for shapes in poses for order in _ORDERS for gravity in GRAVITIES]
     best: tuple[tuple[int, int, int], list[Plate], list[_Item]] | None = None
-    for number, (order, gravity) in enumerate(runs, start=1):
+    for number, (shapes, order, gravity) in enumerate(runs, start=1):
         if not copies:
             break
 
@@ -229,11 +271,15 @@ def pack(
         if not part.fill or index in rejected:
             continue
 
-        def report(attempt: int, count: int, index: int = index, plate_index: int = len(plates)) -> None:
-            if progress is not None:
-                progress(Progress(attempt, len(GRAVITIES), count, options.fill_limit, plate_index, fill_part=index))
+        attempts = [(start, g) for shapes in poses for start in _starts(shapes[index], every_start) for g in GRAVITIES]
 
-        plate, filled, limited = _fill(shapes[index], index, options.fill_limit, new_plate, check_cancel, report)
+        def report(
+            attempt: int, count: int, index: int = index, plate_index: int = len(plates), runs: int = len(attempts)
+        ) -> None:
+            if progress is not None:
+                progress(Progress(attempt, runs, count, options.fill_limit, plate_index, fill_part=index))
+
+        plate, filled, limited = _fill(attempts, index, options.fill_limit, new_plate, check_cancel, report)
         items = items + [_Item(index, len(plates), i.shape, i.col, i.row) for i in filled]
         plates = plates + [plate]
         fill_counts[index] = len(filled)

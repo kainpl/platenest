@@ -29,6 +29,9 @@ while an attempt runs, up to 15 seconds, so run it in a worker. In Node the modu
 - **Any bed:** `allowed: [polygon]` makes it round, `excluded: [polygon]` keeps an area free. Only the bitmap works
   there. It also puts small parts into the holes of large ones.
 - **Several beds:** `spread` lays one set on as few beds as it can.
+- **`compact: true`** also searches with every part turned into its smallest rectangle. `rotations` start from the part as
+  it lies, so without it a part that was drawn slanted never lies straight, and fewer may fit. The search may take twice
+  as long, `seconds` stay the limit. `refusal` and `spread` know the option too.
 - **One count:** `sets: { from: 5, to: 5 }` ends at the first layout with five.
 - **Sets:** each item has a `count`, and a layout holds whole sets only.
 - **Every layout is checked** on the exact outlines before you get it. `faults` does the same for a layout of your own.

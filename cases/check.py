@@ -20,7 +20,7 @@ from shapely import Polygon, affinity, box, union_all
 GAP = 0.01  # mm an implementation may round away
 AREA = 0.01  # mm2 of overlap that is still rounding
 TIMEOUT = 60  # seconds for one case
-SHAPES = ("box", "frame", "u_shape", "ring", "sliver")
+SHAPES = ("box", "frame", "u_shape", "ring", "sliver", "chevron", "bracket")
 
 
 def load() -> list[dict]:
@@ -42,6 +42,8 @@ def request(case: dict) -> dict:
             vertices, triangles = (array.tolist() for array in getattr(shapes, kind)(*value))
         else:
             raise ValueError(f"unknown shape {kind!r}")
+        if "turn" in part:
+            vertices = shapes.turned(np.array(vertices), part["turn"]).tolist()
         parts.append(
             {
                 "vertices": vertices,
@@ -57,6 +59,7 @@ def request(case: dict) -> dict:
         "centre": True,
         "resolution": 0.5,
         "fill_limit": 1000,
+        "compact": False,
         **case.get("options", {}),
     }
     return {"parts": parts, "zone": zone, "options": options}
@@ -151,7 +154,9 @@ def _layout(answer: dict, given: dict) -> list[str]:
     found = []
     plates: dict[int, list] = {}
     for index, (copy, shape) in enumerate(zip(answer["placements"], _outlines(answer, given), strict=True)):
-        if not any(math.isclose(copy["angle"], angle) for angle in options["rotations"]):
+        if not any(math.isclose(copy["angle"], angle) for angle in options["rotations"]) and not (
+            options["compact"] and any(_is_compact(affinity.rotate(shape, -angle)) for angle in options["rotations"])
+        ):
             found.append(f"copy {index}: angle {copy['angle']} is not one of {options['rotations']}")
         margin = options["spacing"] / 2 - GAP
         if shape.difference(region).area > AREA or shape.distance(region.boundary) < margin:
@@ -164,6 +169,11 @@ def _layout(answer: dict, given: dict) -> list[str]:
                 found.append(f"copies {other} and {index}: gap {gap:.3f}, at least {options['spacing']} expected")
         plates[copy["plate"]].append((index, shape))
     return found
+
+
+def _is_compact(shape) -> bool:
+    """Whether the rectangle around it, along the axes, is the smallest there is."""
+    return shape.envelope.area <= shape.minimum_rotated_rectangle.area * (1 + 1e-4)
 
 
 def _outlines(answer: dict, given: dict) -> list:

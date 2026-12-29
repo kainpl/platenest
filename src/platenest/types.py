@@ -46,6 +46,7 @@ class Options:
     centre: bool = True
     resolution: float = 0.5  # mm per pixel
     fill_limit: int = 1000
+    compact: bool = False  # also try every part from the turn with the smallest rectangle around it
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class Placement:
     plate: int  # 0-based
     x: float
     y: float
-    angle: float  # one of Options.rotations
+    angle: float  # one of Options.rotations; with compact also one of them plus the turn that makes the part compact
 
 
 @dataclass(frozen=True)

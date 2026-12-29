@@ -8,6 +8,7 @@ a denser layout than the one here is welcome.
 |---|---|
 | `pack.json` | quantities, nesting, rotation, rejections, spacing |
 | `fill.json` | plates filled with one part |
+| `compact.json` | parts drawn at an angle, with the option `compact` |
 | `centre.json` | the group in the middle of the work zone |
 | `zone.json` | plates of an odd size, allowed and excluded areas |
 | `refused.json` | requests that make no sense |
@@ -35,7 +36,8 @@ apart and never count as held.
 {
   "parts": [{ "vertices": [[0, 0, 0], "…"], "triangles": [[0, 1, 2], "…"], "quantity": 2, "fill": false }],
   "zone": { "width": 100, "depth": 100, "allowed": [], "excluded": [], "max_height": null },
-  "options": { "spacing": 2.0, "rotations": [0, 90, 180, 270], "centre": true, "resolution": 0.5, "fill_limit": 1000 }
+  "options": { "spacing": 2.0, "rotations": [0, 90, 180, 270], "centre": true, "resolution": 0.5, "fill_limit": 1000,
+               "compact": false }
 }
 ```
 
@@ -68,8 +70,9 @@ A placed copy is the part's own vertices turned by `angle` degrees counter-clock
 }
 ```
 
-A shape is a function of `shapes.py` with its arguments, or `{ "mesh": { "vertices", "triangles" } }`. Fields left out
-of `parts`, `zone` and `options` take the values of the request above, with a quantity of 1.
+A shape is a function of `shapes.py` with its arguments, or `{ "mesh": { "vertices", "triangles" } }`. A `turn`
+next to the shape is an angle the part was drawn at; the implementation gets the turned mesh. Fields left out of
+`parts`, `zone` and `options` take the values of the request above, with a quantity of 1.
 
 | In `expect` | Holds when |
 |---|---|
@@ -84,6 +87,7 @@ These hold for every answer and are measured on the exact outlines, with 0.01 mm
 
 - copies on one plate keep the spacing between them and do not overlap;
 - a copy stays inside the plate and the allowed area, outside the excluded ones, and half the spacing from their edges;
-- every angle is one of `rotations`;
+- every angle is one of `rotations`, or with `compact` one of them counted from the turn that gives the part the smallest
+  rectangle around it;
 - a `fill` part has its plate to itself, after the plates of the counted parts;
 - no plate is empty.

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- **Fixed:** a quarter turn of a part changed how many copies fill a plate. Between positions alike the first of
+  `rotations` wins, so an L-shaped bracket filled the same plate 6, 5, 4 or 5 times. A fill part now tries each of up to
+  four rotations as the first, in both libraries. Filling with `pack()` takes up to four times as long;
+  `every_start=False` brings the old behaviour back.
+- **`compact`, an option of both libraries,** also packs every part turned into its smallest rectangle and keeps the better
+  result. Without it a part drawn at an angle never lies straight, and fewer copies may fit. `pack()`, `optimize()`,
+  `search`, `spread` and `refusal` know it; it is off by default, because the angles of the result are then not only
+  those of `rotations`.
+
 ## [0.4.0] - 2026-12-28
 
 - **The TypeScript library is an npm package,** `platenest`, with the same version as the Python one. It holds compiled

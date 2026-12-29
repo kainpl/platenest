@@ -64,6 +64,31 @@ def u_shape(w: float, d: float, wall: float, h: float) -> tuple[np.ndarray, np.n
     return _merge([_rect(0, 0, w, wall, h), _rect(0, wall, wall, d, h), _rect(w - wall, wall, w, d, h)])
 
 
+def chevron(
+    run: float, rise: float, across: float, drop: float, wall: float, h: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Two slanted bars that meet: up by ``rise`` over ``run``, then down by ``drop`` over ``across``."""
+    end = run + across
+    return _merge(
+        [
+            _prism([(0, 0), (run, rise), (run, rise + wall), (0, wall)], h),
+            _prism([(run, rise), (end, rise - drop), (end, rise - drop + wall), (run, rise + wall)], h),
+        ]
+    )
+
+
+def turned(vertices: np.ndarray, angle: float) -> np.ndarray:
+    a = math.radians(angle)
+    c, s = math.cos(a), math.sin(a)
+    x, y, z = np.asarray(vertices, dtype=np.float64).T
+    return np.column_stack((c * x - s * y, s * x + c * y, z))
+
+
+def bracket(w: float, d: float, wall: float, h: float) -> tuple[np.ndarray, np.ndarray]:
+    """An L: one leg along X and one along Y, ``wall`` thick."""
+    return _merge([_rect(0, 0, w, wall, h), _rect(0, wall, wall, d, h)])
+
+
 def ring(outer_d: float, inner_d: float, h: float, segments: int = 64) -> tuple[np.ndarray, np.ndarray]:
     ro, ri, c = outer_d / 2, inner_d / 2, outer_d / 2
     pieces = []

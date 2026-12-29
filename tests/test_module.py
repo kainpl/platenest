@@ -135,6 +135,7 @@ def answerable(case: dict) -> bool:
         expect.get("plates") == 1
         and not expect.keys() & {"refused", "rejected", "fill_limited"}
         and not zone.keys() & {"allowed", "excluded"}
+        and not case.get("options", {}).get("compact")
         and case["id"] not in NEEDS_MORE
     )
 

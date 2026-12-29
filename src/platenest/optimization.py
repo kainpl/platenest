@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from platenest.packing import Cancelled, pack
+from platenest.raster import compact_turn
 from platenest.sparrow import SolverCrash, strip
 from platenest.types import Options, PackResult, Part, Placement, Zone
 
@@ -72,7 +73,7 @@ def _solver_contour(outline):
     snapped = set_precision(outline, 1e-4)
     if snapped.is_empty or snapped.geom_type != "Polygon":
         return None
-    return snapped.exterior.coords[:-1]
+    return list(snapped.exterior.coords[:-1])
 
 
 def _bed(bounds, spacing):
@@ -84,6 +85,11 @@ def _bed(bounds, spacing):
     }
 
 
+def _rotated(contour, degrees):
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [(c * x - s * y, s * x + c * y) for x, y in contour]
+
+
 def _transformed(outline, placement):
     from shapely.affinity import affine_transform
 
@@ -92,7 +98,7 @@ def _transformed(outline, placement):
     return affine_transform(outline, [c, -s, s, c, placement.x, placement.y])
 
 
-def _valid(result, parts, outlines, region, options, free):
+def _valid(result, parts, outlines, region, options, free, turns=None):
     from shapely import STRtree
 
     if result.rejected or result.plate_count < 1:
@@ -109,7 +115,9 @@ def _valid(result, parts, outlines, region, options, free):
     for p in result.placements:
         if not all(math.isfinite(v) for v in (p.x, p.y, p.angle)):
             return False
-        if not free and not any(abs((p.angle - a + 180) % 360 - 180) < 1e-5 for a in options.rotations):
+        turn = turns[p.part] if turns else 0.0
+        allowed = (a + start for start in (0.0, turn) for a in options.rotations)
+        if not free and not any(abs((p.angle - a + 180) % 360 - 180) < 1e-5 for a in allowed):
             return False
         if not 0 <= p.plate < result.plate_count:
             return False
@@ -240,6 +248,8 @@ def optimize(
     No filename, slicer configuration, mirror, scale or X/Y tilt is involved.
     Fixed demands remain complete; fill parts keep independent, unmixed plates.
     Continuous Z angles are used only when ``free_rotation`` is explicitly true.
+    With ``Options.compact`` the restricted trials alternate between the parts as they
+    lie and the parts turned into their smallest rectangle.
     Time-limited optimization is not a byte-reproducibility guarantee.
     """
     if isinstance(seconds, bool) or not math.isfinite(seconds) or not 0 <= seconds <= 3600:
@@ -257,6 +267,10 @@ def optimize(
         return best
     outlines, region = _geometry(parts, zone, options.spacing)
     contours = [_solver_contour(outline) for outline in outlines]
+    turns = [compact_turn(part) if options.compact else 0.0 for part in parts]
+    poses = [(contours, [0.0] * len(parts))]
+    if any(turns):
+        poses.insert(0, ([c and _rotated(c, turn) for c, turn in zip(contours, turns, strict=True)], turns))
     soft_stop_requested = False
 
     def stopped():
@@ -320,7 +334,7 @@ def optimize(
         if best.rejected:
             logger.info("Free-angle initialization exhausted its bounded attempts without a feasible layout")
             return best
-    if not _valid(best, parts, outlines, region, options, free_rotation):
+    if not _valid(best, parts, outlines, region, options, free_rotation, turns):
         raise ValueError("initial packing did not satisfy the original geometry")
     attempt = 0
 
@@ -333,7 +347,7 @@ def optimize(
         if any(candidate.fill_counts.get(i, 0) < n for i, n in best.fill_counts.items()):
             return
         if _score(candidate, parts) < _score(best, parts) and _valid(
-            candidate, parts, outlines, region, options, free_rotation
+            candidate, parts, outlines, region, options, free_rotation, turns
         ):
             best = candidate
 
@@ -346,7 +360,8 @@ def optimize(
         rotations = list(options.rotations)
         rng.shuffle(rotations)
         try:
-            candidate = pack(parts, zone, replace(baseline_options, rotations=rotations), cancel=stopped)
+            shuffled = replace(baseline_options, rotations=rotations)
+            candidate = pack(parts, zone, shuffled, cancel=stopped, every_start=False)
         except Cancelled:
             if not soft_stop_requested:
                 raise
@@ -393,6 +408,8 @@ def optimize(
             break
         # Restricted trials are members of the unrestricted portfolio too.
         continuous = free_rotation and group_attempts[indices] % 2 == 1
+        # Both poses get the same share of the restricted trials.
+        solved, turned = poses[group_attempts[indices] // (2 if free_rotation else 1) % len(poses)]
         group_attempts[indices] += 1
         rotations = None if continuous else [0, 90, 180, 270] if free_rotation else list(options.rotations)
         bed = _bed(bounds, options.spacing)
@@ -401,7 +418,7 @@ def optimize(
         attempt += 1
         try:
             placed = strip(
-                [(contours[i], n) for i, n in demands.items()],
+                [(solved[i], n) for i, n in demands.items()],
                 **bed,
                 rotations=rotations,
                 seconds=min(attempt_seconds, remaining),
@@ -421,7 +438,8 @@ def optimize(
                     break
             continue
         failures[indices] = 0
-        placed = tuple(replace(p, part=list(demands)[p.part]) for p in placed)
+        order = list(demands)
+        placed = tuple(replace(p, part=order[p.part], angle=(p.angle + turned[order[p.part]]) % 360) for p in placed)
         if len(placed) == sum(demands.values()):
             if filling:
                 placed = _normalize(placed, outlines, bounds, free_rotation, options.centre)

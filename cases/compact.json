@@ -1,0 +1,61 @@
+[
+  {
+    "name": "a part fills a plate alike however it was turned",
+    "parts": [
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "fill": true },
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "turn": 15, "fill": true },
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "turn": 30, "fill": true },
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "turn": 45, "fill": true },
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "turn": 60, "fill": true },
+      { "shape": { "chevron": [20, 18, 30, 8, 8, 5] }, "turn": 75, "fill": true }
+    ],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [10, 10, 10, 10, 10, 10], "plates": 6 }
+  },
+  {
+    "name": "a part stays as it lies where more fit that way",
+    "parts": [{ "shape": { "mesh": { "vertices": [[0, 0, 0], [65, 0, 0], [33, 30, 0], [32, 30, 0], [0, 0, 5], [65, 0, 5], [33, 30, 5], [32, 30, 5]], "triangles": [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [1, 2, 6], [2, 3, 7], [3, 0, 4], [0, 5, 4], [1, 6, 5], [2, 7, 6], [3, 4, 7]] } }, "turn": 45, "fill": true }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [6], "plates": 1 }
+  },
+  {
+    "name": "a part that fits only straightened is not rejected",
+    "parts": [{ "shape": { "box": [97, 60, 5] }, "turn": 20 }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [1], "plates": 1 }
+  },
+  {
+    "name": "a part that fits only along the diagonal is not rejected",
+    "parts": [{ "shape": { "box": [120, 5, 5] }, "turn": 45 }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [1], "plates": 1 }
+  },
+  {
+    "name": "parts at different angles share a plate",
+    "parts": [
+      { "shape": { "box": [120, 5, 5] }, "turn": 45 },
+      { "shape": { "box": [20, 10, 5] }, "turn": 30, "quantity": 2 },
+      { "shape": { "box": [9, 9, 5] } }
+    ],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [1, 2, 1], "plates": 1 }
+  },
+  {
+    "name": "a part that is too large either way is rejected",
+    "parts": [{ "shape": { "box": [150, 60, 5] }, "turn": 20 }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "compact": true },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "only the given rotations are used unless asked otherwise",
+    "parts": [{ "shape": { "box": [97, 60, 5] }, "turn": 20 }],
+    "zone": { "width": 100, "depth": 100 },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  }
+]

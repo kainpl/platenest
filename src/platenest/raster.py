@@ -11,6 +11,7 @@ import numpy as np
 from platenest.types import Options, Part
 from platenest.zone import _EPS, _SHIFT, to_cv
 
+_ALIKE = 0.99  # a rectangle this close to the smallest one is not worth a turn
 _MIN_AREA = 1e-6  # mm²: below this the projection is a line or a point
 
 
@@ -72,6 +73,31 @@ def _areas(part: Part) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def has_area(part: Part) -> bool:
     """False for a mesh whose top-down projection is a line or a point."""
     return bool(_areas(part)[2].sum() > _MIN_AREA)
+
+
+def compact_turn(part: Part) -> float:
+    """Degrees, from -45 to 45, that give the part the smallest rectangle around it seen from above.
+
+    0 when it has about the smallest one as it lies. One side of the smallest rectangle runs along the convex hull.
+    """
+    vertices, triangles, areas = _areas(part)
+    xy = vertices[np.unique(triangles[areas > 0]), :2]
+    if areas.sum() <= _MIN_AREA:
+        return 0.0
+    # single precision chooses the corners, which are then measured as given
+    hull = xy[cv2.convexHull((xy - xy.min(axis=0)).astype(np.float32), returnPoints=False)[:, 0]]
+
+    def rectangle(dx: float, dy: float) -> float:
+        return float(np.ptp(hull @ (dx, dy)) * np.ptp(hull @ (-dy, dx)))
+
+    least, turn = _ALIKE * rectangle(1, 0), 0.0
+    for dx, dy in np.roll(hull, -1, axis=0) - hull:
+        length = math.hypot(dx, dy)
+        area = rectangle(dx / length, dy / length)
+        if area < least:
+            along = math.degrees(math.atan2(dy, dx))
+            least, turn = area, round(along / 90) * 90 - along
+    return turn
 
 
 def footprints(part: Part, options: Options, limit: tuple[int, int] | None = None) -> tuple[Shape, ...]:
