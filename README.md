@@ -4,6 +4,9 @@ Dense nesting of 3D-print parts onto build plates. Parts are placed by their rea
 bounding box, so a small part ends up inside the hole of a frame, in the mouth of a U, between the arms of
 a bracket — the places a slicer's own auto-arrange leaves empty.
 
+**Try it in your browser:** [platenest.bamdude.top](https://platenest.bamdude.top/) nests your STL files on the plate of your
+printer and gives you a project for Bambu Studio or OrcaSlicer. Nothing is uploaded.
+
 Two independent modules:
 
 - **`platenest`** — the packer. Meshes, quantities, a work zone and a spacing go in; plate index, offset

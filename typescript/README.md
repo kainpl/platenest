@@ -1,6 +1,8 @@
 # platenest for TypeScript
 
 Fills a 3D printer's bed with copies of a part, or with sets of several parts, in a browser or in Node 24.
+See it at work on [platenest.bamdude.top](https://platenest.bamdude.top/)
+([source](https://github.com/kainpl/platenest.bamdude.top)).
 
 ```
 npm install platenest
